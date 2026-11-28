@@ -36,7 +36,7 @@ const pinAttempt = (env, request) => env.PRIVATE_RATE_LIMITER.limit({ key: `priv
 const sessionSecret = env => env.SESSION_SECRET || env.GH_REPOS_TOKEN || env.PRIVATE_PIN;
 async function sessionCookie(secret, maxAge = 86400) {
   const expiry = String(Date.now() + 86400000);
-  return `private_session=${maxAge ? `${expiry}.${await sessionSignature(expiry, secret)}` : ''}; Path=/api/private; Max-Age=${maxAge}; HttpOnly; Secure; SameSite=Strict`;
+  return `private_session=${maxAge ? `${expiry}.${await sessionSignature(expiry, secret)}` : ''}; Path=/api; Max-Age=${maxAge}; HttpOnly; Secure; SameSite=Strict`;
 }
 const skillsData = ['generated-motifs.json', 'library.json', 'drift.json'];
 const skillsPublic = ['/skills/app.js', '/skills/style.css', '/skills/legend.js'];
@@ -121,6 +121,28 @@ async function publicFeed(route, env, ctx) {
 
 const skillsOn = env => env.SKILLS_ENABLED === 'true';
 
+// Cross-device bookmarks in KV: `public` holds {repos} (public repository keys), `private` holds {repos, skills}. Anonymous readers get `public` only; writes need the PIN session.
+const isList = value => Array.isArray(value) && value.length <= 2000 && value.every(item => typeof item === 'string' && item.length <= 200);
+async function bookmarks(request, env) {
+  if (!env.BOOKMARKS) return reply('Bookmark sync is not configured.', 503);
+  const signedIn = !!env.PRIVATE_PIN && await validSession(request, sessionSecret(env));
+  try {
+    if (request.method === 'GET') {
+      const [open, closed] = await Promise.all([env.BOOKMARKS.get('public', 'json'), signedIn ? env.BOOKMARKS.get('private', 'json') : null]);
+      return Response.json(signedIn ? { public: open || {}, private: closed || {} } : { public: open || {} }, { headers: privateHeaders });
+    }
+    if (request.method !== 'PUT') return reply('Method not allowed.', 405);
+    if (!signedIn) return reply('PIN required.', 401);
+    const body = await request.json().catch(() => null);
+    const lists = { public: ['repos'], private: ['repos', 'skills'] };
+    if (!body || Object.keys(body).some(key => !lists[key] || !body[key] || Object.keys(body[key]).some(name => !lists[key].includes(name) || !isList(body[key][name])))) return reply('Invalid bookmarks.', 400);
+    for (const key of Object.keys(body)) await env.BOOKMARKS.put(key, JSON.stringify({ ...(await env.BOOKMARKS.get(key, 'json')), ...body[key] }));
+    return Response.json({ ok: true }, { headers: privateHeaders });
+  } catch {
+    return reply('Bookmark storage failed.', 502);
+  }
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -131,6 +153,7 @@ export default {
       if (!/^[A-Za-z0-9-]{1,39}$/.test(env.GITHUB_USER || '')) return reply('GITHUB_USER is missing or invalid.', 500);
       return Response.json({ user: env.GITHUB_USER, skillsUrl: skillsOn(env) ? '/skills' : '', privateUrl: env.PRIVATE_PIN ? '/private' : '', navLinks: env.HIDE_NAV_LINKS !== 'true' }, { headers: privateHeaders });
     }
+    if (path === '/api/bookmarks') return bookmarks(request, env);
     if (path === '/api/private/repositories') {
       if (request.method !== 'GET') return reply('Method not allowed.', 405);
       if (!env.PRIVATE_PIN || !env.PRIVATE_RATE_LIMITER) return reply('Private access is not configured.', 503);
@@ -191,7 +214,7 @@ export default {
       return env.ASSETS.fetch(new Request(url, request));
     }
     if (skillsPublic.includes(url.pathname) && !skillsOn(env)) return new Response('Not found', { status: 404 });
-    const publicAssets = ['/', '/index.html', '/app.js', '/style.css', '/illustrations.js', '/sketch.js', '/active-art.js', '/archived-art.js', '/generated-art.js', '/private-app.js', '/board-controls.js', '/search.js', '/private-shortcut.js', '/lock.js', '/lock.css', '/favicon.svg', ...skillsPublic];
+    const publicAssets = ['/', '/index.html', '/app.js', '/style.css', '/illustrations.js', '/sketch.js', '/active-art.js', '/archived-art.js', '/generated-art.js', '/private-app.js', '/board-controls.js', '/search.js', '/private-shortcut.js', '/lock.js', '/lock.css', '/bookmark-sync.js', '/favicon.svg', ...skillsPublic];
     if (!publicAssets.includes(url.pathname)) return new Response('Not found', { status: 404 });
     if (url.pathname === '/') { url.pathname = '/index.html'; return env.ASSETS.fetch(new Request(url, request)); }
     return env.ASSETS.fetch(request);

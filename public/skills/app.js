@@ -2,6 +2,7 @@ import { searchScore } from '/search.js';
 import { createBoardControls } from '/board-controls.js';
 import { showLock, unlockPage } from '/lock.js';
 import './legend.js';
+import { pullBookmarks, pushBookmarks, union } from '/bookmark-sync.js';
 const drawings = {
   spark: '<path d="M48 12 52 27 66 32 52 37 48 52 43 37 29 32 43 27Z"/><path d="M20 19v10m-5-5h10M72 46v10m-5-5h10"/>',
   terminal: '<rect x="16" y="13" width="66" height="43" rx="3"/><path d="M16 23h66M25 33l7 6-7 6m13 0h13M22 18h1m5 0h1"/>',
@@ -64,7 +65,17 @@ try {
 let bookmarks = [];
 try { const saved = JSON.parse(localStorage.getItem(bookmarkKey)); if (Array.isArray(saved)) bookmarks = saved.filter(key => typeof key === 'string'); } catch {}
 function save() { try { localStorage.setItem(storageKey, JSON.stringify(preferences)); } catch {} }
-function saveBookmarks() { try { localStorage.setItem(bookmarkKey, JSON.stringify(bookmarks)); } catch {} }
+function saveBookmarks() { try { localStorage.setItem(bookmarkKey, JSON.stringify(bookmarks)); } catch {} pushBookmarks({ private: { skills: bookmarks } }); }
+async function syncBookmarks() {
+  const remote = (await pullBookmarks())?.private?.skills;
+  if (!Array.isArray(remote)) return;
+  const merged = union(bookmarks, remote.filter(key => typeof key === 'string'));
+  if (merged.length === bookmarks.length && remote.length >= bookmarks.length) return;
+  const added = merged.length > bookmarks.length;
+  bookmarks = merged;
+  saveBookmarks();
+  if (added) render();
+}
 const ui = { tab: '', sclosed: new Set(), scroll: 0 };
 let initialQuery = '';
 try {
@@ -545,6 +556,7 @@ async function loadData() {
     $('search').value = initialQuery;
     render();
     unlockPage();
+    syncBookmarks();
     if (ui.scroll) requestAnimationFrame(() => scrollTo(0, ui.scroll));
   } catch { showBoard(); $('announce').textContent = 'Could not load the library. Refresh to try again.'; $('library').innerHTML = '<p class="empty-library">Could not load the library. Refresh to try again.</p>'; unlockPage(); }
 }

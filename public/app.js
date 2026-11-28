@@ -2,6 +2,7 @@ import { illustrate } from './illustrations.js';
 import { createBoardControls, initBackControl, loadConfig, applyIdentity, saveViewState, takeViewState } from './board-controls.js';
 import { searchScore, initSkillsCommand, isSkillsCommand } from './search.js';
 import './private-shortcut.js';
+import { pullBookmarks, pushBookmarks, union } from './bookmark-sync.js';
 const $ = id => document.getElementById(id);
 const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[char]));
 let user = '';
@@ -19,6 +20,23 @@ const readList = key => { try { const saved = JSON.parse(localStorage.getItem(ke
 const columns = [{ id: 'active', label: 'Active', archived: false }, { id: 'bookmarks', label: 'Mine', bookmarked: true }, { id: 'archived', label: 'Archived', archived: true, defaultWidth: 220 }, { id: 'starred', label: 'Starred', starred: true }];
 // Mine shows its own row and the Starred row; Starred shows only itself; the default view shows the repository rows.
 const inView = column => view === 'starred' ? !!column.starred : view === 'bookmarks' ? !!(column.bookmarked || column.starred) : !column.starred && !column.bookmarked;
+// Only keys of repositories known to be public go to the public list; anything else (private repos, unloaded keys) is stored behind the PIN.
+const saveBookmarks = () => {
+  try { localStorage.setItem('github-bookmarks', JSON.stringify(bookmarks)); } catch {}
+  const open = new Set([...repositories.filter(repo => !repo.private), ...starred].map(bookmarkKey));
+  pushBookmarks({ public: { repos: bookmarks.filter(key => open.has(key)) }, private: { repos: bookmarks.filter(key => !open.has(key)) } });
+};
+async function syncBookmarks() {
+  const data = await pullBookmarks();
+  if (!data) return;
+  const remote = [...(data.public?.repos || []), ...(data.private?.repos || [])].filter(key => typeof key === 'string');
+  const merged = union(bookmarks, remote);
+  if (merged.length === bookmarks.length && remote.length >= bookmarks.length) return;
+  const added = merged.length > bookmarks.length;
+  bookmarks = merged;
+  saveBookmarks();
+  if (added) render();
+}
 const controls = createBoardControls($('board'), isPrivate ? 'github-board-private' : 'github-board-public', columns, render, { rows: true, version: isPrivate ? 2 : 3, stars: true, visibility: isPrivate });
 
 const repoName = repo => repo.owner?.login?.toLowerCase() === user.toLowerCase() ? repo.name : repo.full_name || repo.name;
@@ -130,7 +148,7 @@ $('board').addEventListener('click', event => {
   const column = button.closest('[data-column]')?.dataset.column;
   const key = button.dataset.bookmark;
   bookmarks = bookmarks.includes(key) ? bookmarks.filter(item => item !== key) : [...bookmarks, key];
-  try { localStorage.setItem('github-bookmarks', JSON.stringify(bookmarks)); } catch {}
+  saveBookmarks();
   render();
   const again = [...$('board').querySelectorAll('[data-bookmark]')].filter(item => item.dataset.bookmark === key);
   (again.find(item => item.closest('[data-column]')?.dataset.column === column) || again[0])?.focus();
@@ -187,5 +205,6 @@ async function start() {
     await Promise.all([loadRepositories(), loadStarred()]);
   }
   applyScroll();
+  syncBookmarks();
 }
 start();

@@ -6,6 +6,7 @@
   // HIDE_NAV_LINKS: "true" hides the Skills / MCPs and Private buttons in the header (the /skills and /private search shortcuts still work). Leave empty to show them.
   // PIN_HINT (optional): shown after "Incorrect PIN." on a wrong PIN; empty = no hint.
   "vars": { "GITHUB_USER": "", "SKILLS_ENABLED": "", "PIN_HINT": "", "HIDE_NAV_LINKS": "" },
+  "kv_namespaces": [{ "binding": "BOOKMARKS", "id": "" }],
   "ratelimits": [{ "name": "PRIVATE_RATE_LIMITER", "namespace_id": "1001", "simple": { "limit": 5, "period": 60 } }],
   "assets": {
     "directory": "./public",

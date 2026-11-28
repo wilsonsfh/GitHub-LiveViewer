@@ -3,6 +3,7 @@
 import { createInterface } from 'node:readline/promises';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
+import { ensureBookmarksKv } from './setup-kv.mjs';
 
 const dry = process.argv.includes('--dry-run');
 let rl = createInterface({ input: process.stdin, output: process.stdout });
@@ -70,5 +71,6 @@ if (!dry && /"name":\s*"PRIVATE_PIN"/.test(secrets.out)) {
   if (!wrangler(['secret', 'put', 'PRIVATE_PIN'], { input: `${pin}\n` }).ok) process.exit(1);
 }
 setVar('wrangler.jsonc', 'SKILLS_ENABLED', 'true');
+if (!ensureBookmarksKv(dry)) process.exit(1);
 if (!wrangler(['deploy'], { capture: true }).ok) process.exit(1);
 console.log('\nDone. Open /skills on your Worker URL. Add your own skills with "npm run add:skill", then "npm run deploy".');

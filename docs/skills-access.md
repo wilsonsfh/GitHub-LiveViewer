@@ -5,7 +5,7 @@ The skills page shell (`/skills`, `/skills/app.js`, `/skills/style.css`, plus th
 ## How it works
 
 - `src/worker.js` runs first for every request (`run_worker_first`) and serves static files from `ASSETS` only if they are in its allowlist. `/skills/data/*` is not in the allowlist, so the data files cannot be fetched directly.
-- `POST /api/private/login` takes the PIN in the `X-Private-Pin` header, shares the PIN rate limit with `/private` (5 attempts per 60 s per client IP), and on success sets the `private_session` cookie (HttpOnly, Secure, SameSite=Strict, 24 hours, path `/api/private`). `/private` sets the same cookie when its PIN is accepted.
+- `POST /api/private/login` takes the PIN in the `X-Private-Pin` header, shares the PIN rate limit with `/private` (5 attempts per 60 s per client IP), and on success sets the `private_session` cookie (HttpOnly, Secure, SameSite=Strict, 24 hours, path `/api`). `/private` sets the same cookie when its PIN is accepted.
 - `GET /api/private/skills/skills.json`, `skill-descriptions.json` and `generated-motifs.json` need that cookie, otherwise 401. The cookie is an expiry plus an HMAC-SHA256 signature, keyed from the optional `SESSION_SECRET` when set, else from `GH_REPOS_TOKEN` when it exists, else from `PRIVATE_PIN`. Logout cannot revoke a copied cookie before its 24-hour expiry.
 - `POST /api/private/logout` clears the cookie. The Lock button on the skills page calls it.
 - Missing `PRIVATE_PIN`: the data endpoints answer 503 (fails closed). Missing `PRIVATE_PIN` or the rate-limit binding: the login endpoint answers 503. `SKILLS_ENABLED` other than `"true"`: the page, its assets and the data endpoints return 404.

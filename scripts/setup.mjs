@@ -3,6 +3,7 @@
 import { createInterface } from 'node:readline/promises';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
+import { ensureBookmarksKv } from './setup-kv.mjs';
 
 const dry = process.argv.includes('--dry-run');
 const rl = createInterface({ input: process.stdin, output: process.stdout });
@@ -26,6 +27,7 @@ if (!dry) {
   const file = readFileSync('wrangler.jsonc', 'utf8');
   writeFileSync('wrangler.jsonc', file.replace(/("GITHUB_USER":\s*)"[^"]*"/, `$1"${user}"`));
 }
+if (!ensureBookmarksKv(dry)) process.exit(1);
 if (!run(['deploy'])) process.exit(1);
 if (wantToken) {
   console.log('\nPaste the token when wrangler asks. It is stored as a Cloudflare secret, never in a file.');

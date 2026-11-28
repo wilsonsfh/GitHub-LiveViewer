@@ -11,7 +11,7 @@
 
 ## What it does
 
-- Shows your public repositories as cards in **Active**, **Archived** and **Starred** columns, plus a **Bookmarks** column for cards you bookmark in this browser.
+- Shows your public repositories as cards in **Active**, **Archived** and **Starred** columns, plus a **Mine** column for cards you bookmark.
 - Draws a small ink-and-watercolour picture for every repository as SVG code in the browser, chosen by exact repository name. Unknown names get a neutral picture. No image files, no API keys.
 - Lets you search, sort, reorder, resize, collapse and hide columns, and zoom into one column.
 - Needs **only your GitHub username**. No token is required.
@@ -69,6 +69,7 @@ Browser  -->  Worker  -->  GitHub REST API (public data only)
 | `SKILLS_ENABLED` | variable in `wrangler.jsonc` | no | `"true"` serves the skills library at `/skills`. Empty means no skills extension |
 | `HIDE_NAV_LINKS` | variable in `wrangler.jsonc` | no | `"true"` hides the Skills / MCPs and Private buttons in the header (the `/skills` and `/private` search shortcuts still work). Empty (the default) shows them |
 | `PIN_HINT` | variable in `wrangler.jsonc` | no | Text shown after "Incorrect PIN." on a wrong PIN. Empty (the default) shows no hint |
+| `BOOKMARKS` | KV namespace in `wrangler.jsonc` | no | Syncs your bookmarks across devices (see Quality-of-life). `npm run setup` creates it and writes its id into `kv_namespaces`; without it the bookmark API answers 503 and bookmarks stay in each browser |
 | `GITHUB_PUBLIC_TOKEN` | Worker secret | no | No-permission token for a higher rate limit |
 | `GH_REPOS_TOKEN` | Worker secret | private tab only | Token that can read your private repositories |
 | `SESSION_SECRET` | Worker secret | no, recommended | Long random string that signs the login cookie. Without it the cookie is keyed from `GH_REPOS_TOKEN` or `PRIVATE_PIN`. Logout cannot revoke a copied cookie before its 24-hour expiry |
@@ -158,6 +159,7 @@ The model's output is treated as untrusted data: a strict parser accepts only a 
 - **Search:** `Ctrl/Cmd + F` focuses the search box. It forgives small typos and ranks name matches above descriptions.
 - **Board controls:** reorder, resize, collapse, hide and sort columns, or zoom into one column.
 - **Saved per browser:** your layout is stored in that browser's `localStorage`. It is never sent to the Worker, so visitors don't see or change your layout. Clearing the site's data resets it.
+- **Bookmarks across devices:** bookmarks stay in `localStorage` as an offline cache and are also kept in the `BOOKMARKS` KV namespace. Anyone can read the public repository bookmarks; private repositories and skills are returned only to a browser holding the PIN session, and only that browser can write, so a device syncs after you have unlocked it once (`/private` or `/skills`). Bookmarks from the server and the browser are merged on load, and each change writes the whole list (the last writer wins, and a removal on one device can come back from another device's cache). If the server errors, the browser keeps using its local list. Without a PIN configured, nothing syncs.
 - **Bookmarks across boards:** skill bookmarks are shown only on the skills page. The boards' Mine view lists bookmarked repositories only, and its Starred row lists only starred repositories that are also bookmarked.
 - **Default layout:** Active, then Bookmarks, then Archived, then Starred, with Archived narrowest.
 - **Resilient data:** the Worker serves a stale copy if GitHub is down, and if the Worker feed fails the page makes the GitHub request itself from the browser (unauthenticated, so the visitor's own IP limit applies).
