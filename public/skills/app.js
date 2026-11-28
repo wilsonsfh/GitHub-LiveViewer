@@ -50,18 +50,15 @@ const DRIFT_NOTE = {
 };
 
 const storageKey = 'skills-board-preferences', viewKey = 'skills-view', bookmarkKey = 'skills-bookmarks';
-const SORTS = ['name', 'name-desc', 'used', 'recent', 'manual'];
-// expanded/collapsed hold only the category branches whose state differs from the default (the first branch open, the rest closed).
-let preferences = { sort: 'name', order: [], branches: [], expanded: [], collapsed: [] };
-let legacyOrder = [];
+const SORTS = ['name', 'name-desc', 'used', 'least', 'recent'];
+// expanded holds the category branches the visitor opened; every branch starts closed, and opening one closes the others (Expand all opens everything). collapsed is kept only so old saved preferences still load.
+let preferences = { sort: 'name', view: 'categories', expanded: [], collapsed: [] };
 try {
   const saved = JSON.parse(localStorage.getItem(storageKey));
   if (saved && typeof saved === 'object') {
     if (SORTS.includes(saved.sort)) preferences.sort = saved.sort;
-    if (Array.isArray(saved.order)) preferences.order = saved.order.filter(key => typeof key === 'string');
-    if (Array.isArray(saved.branches)) preferences.branches = saved.branches.filter(key => typeof key === 'string');
+    if (saved.view === 'skills') preferences.view = 'skills';
     for (const list of ['expanded', 'collapsed']) if (Array.isArray(saved[list])) preferences[list] = saved[list].filter(key => typeof key === 'string');
-    if (saved.itemOrder && typeof saved.itemOrder === 'object') for (const list of Object.values(saved.itemOrder)) if (Array.isArray(list)) legacyOrder.push(...list.filter(key => typeof key === 'string'));
   }
 } catch {}
 let bookmarks = [];
@@ -131,24 +128,16 @@ function prepare() {
   if (migrated.join('\n') !== bookmarks.join('\n')) { bookmarks = migrated; saveBookmarks(); }
   const known = new Set(lib.items.flatMap(item => [item.tool, 'overall'].map(tool => branchKey(tool, item.kind, item.category))));
   for (const list of ['expanded', 'collapsed']) preferences[list] = preferences[list].filter(key => known.has(key));
-  if (legacyOrder.length) {
-    preferences.order = [...new Set([...preferences.order, ...legacyOrder.map(fix)])];
-    legacyOrder = [];
-    delete preferences.itemOrder;
-    save();
-  }
 }
-const branchOrder = () => [...new Set([...preferences.branches, ...lib.categories.map(cat => cat.id)])];
-function branchRank() { const order = branchOrder(); return cat => order.includes(cat) ? order.indexOf(cat) : 1e6; }
-function rank(item) { return Math.min(...copiesOf(item).map(copy => { const at = preferences.order.indexOf(copy.id); return at < 0 ? 1e6 : at; })); }
+const isFlat = () => preferences.view === 'skills';
 function leafOrder() {
   const byName = (a, b) => a.name.localeCompare(b.name);
   const time = item => isNaN(lastUsed(item)) ? -1 : lastUsed(item);
   switch (preferences.sort) {
     case 'name-desc': return (a, b) => byName(b, a);
     case 'used': return (a, b) => (b.usage?.count || 0) - (a.usage?.count || 0) || byName(a, b);
+    case 'least': return (a, b) => (a.usage?.count || 0) - (b.usage?.count || 0) || byName(a, b);
     case 'recent': return (a, b) => time(b) - time(a) || byName(a, b);
-    case 'manual': return (a, b) => rank(a) - rank(b) || byName(a, b);
     default: return byName;
   }
 }
@@ -185,24 +174,24 @@ function card(item) {
   const note = DRIFT_NOTE[status] && item.kind === 'skill' ? `<span class="tag tag-drift" title="${esc(DRIFT_NOTE[status][1])}">${esc(DRIFT_NOTE[status][0])}</span>` : '';
   const tags = `${off ? `<span class="tag tag-off">${esc(item.state)}</span>` : ''}${overlapBadge(item)}${note}`;
   const title = `${esc(item.name)}${link ? ' <span aria-hidden="true">↗</span>' : ''}`;
-  const controls = `<button type="button" class="bookmark-btn card-action" data-bookmark="${esc(item.id)}" aria-pressed="${isMarked(item)}" data-tooltip="Bookmark" aria-label="Bookmark ${esc(item.name)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 3.5h11a1 1 0 0 1 1 1V21L12 16.5 5.5 21V4.5a1 1 0 0 1 1-1Z"/></svg></button>${link ? `<a class="source-btn card-action" href="${esc(link)}" target="_blank" rel="noopener noreferrer" data-tooltip="Open source" aria-label="Open ${esc(item.name)} source"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 .9a11.1 11.1 0 0 0-3.51 21.63c.55.1.76-.24.76-.53v-2.08c-3.1.67-3.76-1.32-3.76-1.32-.5-1.28-1.23-1.62-1.23-1.62-1.01-.69.08-.68.08-.68 1.12.08 1.71 1.15 1.71 1.15 1 .1.78 1.8 2.65 1.37.1-.72.39-1.21.7-1.49-2.48-.28-5.09-1.24-5.09-5.51 0-1.22.44-2.21 1.15-2.99-.12-.28-.5-1.42.11-2.95 0 0 .94-.3 3.05 1.14a10.6 10.6 0 0 1 5.55 0c2.12-1.44 3.05-1.14 3.05-1.14.61 1.53.23 2.67.11 2.95.72.78 1.15 1.77 1.15 2.99 0 4.28-2.61 5.23-5.1 5.51.4.35.75 1.02.75 2.06V22c0 .29.2.63.77.52A11.1 11.1 0 0 0 12 .9Z"/></svg></a>` : ''}${status === 'changed' ? `<button type="button" class="drift-dot card-action" data-diff="${esc(item.id)}" data-tooltip="Changed upstream: compare" aria-label="${esc(item.name)} changed upstream, open comparison"><i></i></button>` : ''}<button type="button" class="card-action" data-move="${esc(item.id)}" data-direction="up" data-tooltip="Move up" aria-label="Move ${esc(item.name)} up">↑</button><button type="button" class="card-action" data-move="${esc(item.id)}" data-direction="down" data-tooltip="Move down" aria-label="Move ${esc(item.name)} down">↓</button>`;
+  const controls = `<button type="button" class="bookmark-btn card-action" data-bookmark="${esc(item.id)}" aria-pressed="${isMarked(item)}" data-tooltip="Bookmark" aria-label="Bookmark ${esc(item.name)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 3.5h11a1 1 0 0 1 1 1V21L12 16.5 5.5 21V4.5a1 1 0 0 1 1-1Z"/></svg></button>${link ? `<a class="source-btn card-action" href="${esc(link)}" target="_blank" rel="noopener noreferrer" data-tooltip="Open source" aria-label="Open ${esc(item.name)} source"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 .9a11.1 11.1 0 0 0-3.51 21.63c.55.1.76-.24.76-.53v-2.08c-3.1.67-3.76-1.32-3.76-1.32-.5-1.28-1.23-1.62-1.23-1.62-1.01-.69.08-.68.08-.68 1.12.08 1.71 1.15 1.71 1.15 1 .1.78 1.8 2.65 1.37.1-.72.39-1.21.7-1.49-2.48-.28-5.09-1.24-5.09-5.51 0-1.22.44-2.21 1.15-2.99-.12-.28-.5-1.42.11-2.95 0 0 .94-.3 3.05 1.14a10.6 10.6 0 0 1 5.55 0c2.12-1.44 3.05-1.14 3.05-1.14.61 1.53.23 2.67.11 2.95.72.78 1.15 1.77 1.15 2.99 0 4.28-2.61 5.23-5.1 5.51.4.35.75 1.02.75 2.06V22c0 .29.2.63.77.52A11.1 11.1 0 0 0 12 .9Z"/></svg></a>` : ''}${status === 'changed' ? `<button type="button" class="drift-dot card-action" data-diff="${esc(item.id)}" data-tooltip="Changed upstream: compare" aria-label="${esc(item.name)} changed upstream, open comparison"><i></i></button>` : ''}`;
   return `<li class="card${off ? ' is-off' : ''}" data-id="${esc(item.id)}"><div class="card-main"><span class="card-art" aria-hidden="true"><svg viewBox="0 0 100 72"><ellipse class="wash" cx="50" cy="38" rx="35" ry="25"/><g class="ink">${skillDrawing(item, art)}</g><text x="82" y="67" text-anchor="end" class="art-initials">${esc(initials(item.name))}</text></svg></span>${link ? `<a class="card-title-link" href="${esc(link)}" target="_blank" rel="noopener noreferrer" title="${esc(item.description || item.name)}">${title}</a>` : `<span class="card-title">${esc(item.name)}</span>`}<div class="item-controls">${controls}</div>${item.description ? `<span class="card-desc">${esc(item.description)}</span>` : ''}<span class="card-meta">${esc(meta)}${hint ? ` · ${esc(hint)}` : ''}</span></div>${tags ? `<div class="card-tags">${tags}</div>` : ''}</li>`;
 }
 function currentTool() {
   if (ui.tab === 'overall') return 'overall';
   return lib.tools.some(tool => tool.id === ui.tab) ? ui.tab : (lib.tools.find(tool => lib.items.some(item => item.tool === tool.id)) || lib.tools[0] || {}).id;
 }
-function isOpen(key, firstKey) {
-  if (filtering) return !ui.sclosed.has(key);
-  return preferences.expanded.includes(key) || (key === firstKey && !preferences.collapsed.includes(key));
+function isOpen(key) {
+  return filtering && !ui.sclosed.has(key);
 }
 function branchHtml(tool, kind, cat, items, open) {
   const key = branchKey(tool, kind, cat);
   branchItems.set(key, items);
   const used = items.filter(usedRecently).length, changed = items.filter(item => driftOf(item) === 'changed');
   const name = catName.get(cat) || cat;
-  const stats = hasUsage ? `<span class="b-stat" title="${used} of ${items.length} used in the last 30 days">${used} | ${items.length}</span>${used ? '' : '<span class="tag tag-idle">idle</span>'}` : `<span class="b-stat">${items.length}</span>`;
-  return `<li class="branch${open ? ' open' : ''}" data-key="${esc(key)}" data-cat="${esc(cat)}"><div class="branch-head"><button type="button" class="branch-toggle" aria-expanded="${open}" aria-controls="b-${esc(key)}"><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg><span class="b-name">${esc(name)}</span>${stats}</button>${changed.length ? `<button type="button" class="drift-dot with-count" data-diff="${esc(driftKey(changed[0]))}" data-tooltip="${changed.length} changed upstream" aria-label="${changed.length} changed upstream in ${esc(name)}, open comparison"><i></i>${changed.length}</button>` : ''}<span class="branch-moves"><button type="button" class="branch-move" data-branch-move="up" data-tooltip="Move up" aria-label="Move category ${esc(name)} up">↑</button><button type="button" class="branch-move" data-branch-move="down" data-tooltip="Move down" aria-label="Move category ${esc(name)} down">↓</button></span></div><div class="branch-body" id="b-${esc(key)}"><div class="branch-inner"><ul class="leaves"></ul></div></div></li>`;
+  const uses = items.reduce((sum, item) => sum + (item.usage?.count || 0), 0);
+  const stats = hasUsage ? `<span class="b-stat" title="${used} of ${items.length} used in the last 30 days">${used} | ${items.length}</span><span class="b-uses" title="Total recorded uses in this category">${uses ? `${uses.toLocaleString()} ${uses === 1 ? 'use' : 'uses'}` : 'never used'}</span>${used ? '' : '<span class="tag tag-idle">idle</span>'}` : `<span class="b-stat">${items.length}</span>`;
+  return `<li class="branch${open ? ' open' : ''}" data-key="${esc(key)}" data-cat="${esc(cat)}"><div class="branch-head"><button type="button" class="branch-toggle" aria-expanded="${open}" aria-controls="b-${esc(key)}"><svg class="chev chev-expand" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V3h6m6 0h6v6M21 15v6h-6m-6 0H3v-6M3 3l7 7m11-7-7 7m-4 4-7 7m11-7 7 7"/></svg><svg class="chev chev-collapse" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5M3 8l6 6m12-6-6 6m-6 2 6-6m-6 0 6 6"/></svg><span class="b-name">${esc(name)}</span>${stats}</button>${changed.length ? `<button type="button" class="drift-dot with-count" data-diff="${esc(driftKey(changed[0]))}" data-tooltip="${changed.length} changed upstream" aria-label="${changed.length} changed upstream in ${esc(name)}, open comparison"><i></i>${changed.length}</button>` : ''}</div><div class="branch-body" id="b-${esc(key)}" role="dialog" aria-label="${esc(name)}"><div class="focus-head"><h3>${esc(name)}</h3>${stats}<button type="button" class="focus-close" data-focus-close aria-label="Close ${esc(name)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><div class="branch-inner"><ul class="leaves"></ul></div></div></li>`;
 }
 function fillBranch(branch) {
   const list = branch.querySelector('.leaves');
@@ -228,37 +217,24 @@ function render() {
     if (!items.length) return null;
     const cats = lib.categories.filter(cat => items.some(item => item.category === cat.id)).map(cat => cat.id);
     for (const item of items) if (!cats.includes(item.category)) cats.push(item.category);
-    const at = branchRank();
-    cats.sort((a, b) => at(a) - at(b));
+    const label = cat => catName.get(cat) || cat;
+    const stat = new Map(cats.map(cat => { const own = items.filter(item => item.category === cat); return [cat, { uses: own.reduce((sum, item) => sum + (item.usage?.count || 0), 0), time: Math.max(-1, ...own.map(item => isNaN(lastUsed(item)) ? -1 : lastUsed(item))) }]; }));
+    const byLabel = (a, b) => label(a).localeCompare(label(b));
+    cats.sort({ 'name-desc': (a, b) => byLabel(b, a), used: (a, b) => stat.get(b).uses - stat.get(a).uses || byLabel(a, b), least: (a, b) => stat.get(a).uses - stat.get(b).uses || byLabel(a, b), recent: (a, b) => stat.get(b).time - stat.get(a).time || byLabel(a, b) }[preferences.sort] || byLabel);
     return { kind, items, cats };
   }).filter(Boolean);
-  const firstKey = sections[0] ? branchKey(tool, sections[0].kind, sections[0].cats[0]) : '';
-  let html = sections.map(({ kind, items, cats }) => `<section class="kind" aria-label="${KIND[kind][0]}"><h2 class="kind-head">${KIND[kind][0]}<span>${items.length}</span></h2><ul class="tree">${cats.map(cat => branchHtml(tool, kind, cat, items.filter(item => item.category === cat), isOpen(branchKey(tool, kind, cat), firstKey))).join('')}</ul></section>`).join('');
+  let html = sections.map(({ kind, items, cats }) => `<section class="kind" aria-label="${KIND[kind][0]}"><h2 class="kind-head">${KIND[kind][0]}<span>${items.length}</span></h2>${isFlat() ? `<ul class="leaves">${[...items].sort(query ? (a, b) => scores.get(b) - scores.get(a) : leafOrder()).map(card).join('')}</ul>` : `<ul class="tree">${cats.map(cat => branchHtml(tool, kind, cat, items.filter(item => item.category === cat), isOpen(branchKey(tool, kind, cat)))).join('')}</ul>`}</section>`).join('');
   if (!html) html = `<p class="empty">${bookmarkView ? (bookmarks.length ? 'No bookmarks to show here.' : 'No bookmarks yet. Use the bookmark on a card.') : query ? `No matches in ${esc(toolName.get(tool) || 'this tool')}. Other tools are counted on their tabs.` : `Nothing in ${esc(toolName.get(tool) || 'this tool')} yet.`}</p>`;
   $('panel').innerHTML = html;
+  if (filtering) $('panel').dataset.filter = '1'; else delete $('panel').dataset.filter;
+  document.documentElement.classList.remove('cat-focus');
   for (const branch of $('panel').querySelectorAll('.branch.open')) fillBranch(branch);
-  markEnds();
   updateExpandAll();
   $('announce').textContent = `${mine.length} items shown`;
 }
-function markEnds() {
-  $('reset-branches').hidden = !preferences.branches.length;
-  for (const tree of $('panel').querySelectorAll('.tree')) [...tree.children].forEach((branch, at, all) => {
-    branch.querySelector('[data-branch-move=up]').setAttribute('aria-disabled', String(at === 0));
-    branch.querySelector('[data-branch-move=down]').setAttribute('aria-disabled', String(at === all.length - 1));
-  });
-}
-function reflow(list, nodes) {
-  const before = new Map(nodes.map(node => [node, node.getBoundingClientRect()]));
-  list.append(...nodes);
-  if (!reducedMotion()) for (const node of nodes) {
-    const old = before.get(node), at = node.getBoundingClientRect(), x = old.left - at.left, y = old.top - at.top;
-    if (x || y) node.animate([{ transform: `translate(${x}px, ${y}px)` }, { transform: 'translate(0, 0)' }], { duration: 220, easing: 'cubic-bezier(.23,1,.32,1)' });
-  }
-}
 function updateExpandAll() {
   const branches = [...$('panel').querySelectorAll('.branch')];
-  $('expand-all').hidden = !branches.length;
+  $('expand-all').hidden = !branches.length || !filtering;
   const allOpen = branches.every(branch => branch.querySelector('.branch-toggle').getAttribute('aria-expanded') === 'true');
   $('expand-all').setAttribute('aria-label', allOpen ? 'Collapse all categories' : 'Expand all categories');
   $('expand-all').title = allOpen ? 'Collapse all' : 'Expand all';
@@ -267,9 +243,7 @@ function updateExpandAll() {
 }
 function remember(key, open) {
   if (filtering) { open ? ui.sclosed.delete(key) : ui.sclosed.add(key); return; }
-  const [on, off] = open ? ['expanded', 'collapsed'] : ['collapsed', 'expanded'];
-  preferences[off] = preferences[off].filter(item => item !== key);
-  preferences[on] = open === (key === $('panel').querySelector('.branch')?.dataset.key) ? preferences[on].filter(item => item !== key) : [...new Set([...preferences[on], key])];
+  // Outside search a category opens as a focus popup and is never remembered.
 }
 function setOpen(branch, open, record = true) {
   if (branch.classList.contains('open') === open) return;
@@ -278,6 +252,10 @@ function setOpen(branch, open, record = true) {
   if (record) remember(branch.dataset.key, open);
   requestAnimationFrame(() => branch.classList.toggle('open', open));
   if (reducedMotion()) branch.classList.toggle('open', open);
+  if (!filtering) {
+    document.documentElement.classList.toggle('cat-focus', open || [...$('panel').querySelectorAll('.branch.open')].some(other => other !== branch));
+    if (open) requestAnimationFrame(() => branch.querySelector('[data-focus-close]').focus({ preventScroll: true }));
+  }
 }
 function setAll(open) {
   const branches = [...$('panel').querySelectorAll('.branch')];
@@ -299,10 +277,21 @@ $('tabs').addEventListener('keydown', event => {
   ui.tab = tabs[to].dataset.tool; render(); saveView();
   $('tabs').querySelector('[aria-selected=true]').scrollIntoView({ block: 'nearest', inline: 'nearest' });
 });
+document.addEventListener('keydown', event => {
+  if (event.key !== 'Escape' || filtering || event.defaultPrevented) return;
+  const open = $('panel').querySelector('.branch.open');
+  if (open && !document.querySelector('#diff:not([hidden])')) { event.preventDefault(); setOpen(open, false); open.querySelector('.branch-toggle').focus({ preventScroll: true }); }
+});
 $('expand-all').addEventListener('click', () => setAll($('expand-all').dataset.mode === 'expand'));
 $('panel').addEventListener('click', event => {
+  const closer = event.target.closest('[data-focus-close]'), scrim = event.target.classList.contains('branch') && event.target.classList.contains('open') && !filtering ? event.target : null;
+  if (closer || scrim) { const branch = (closer || scrim).closest('.branch'); setOpen(branch, false); branch.querySelector('.branch-toggle').focus({ preventScroll: true }); updateExpandAll(); return; }
   const toggle = event.target.closest('.branch-toggle');
-  if (toggle) { const branch = toggle.closest('.branch'); setOpen(branch, !branch.classList.contains('open')); updateExpandAll(); save(); saveView(); return; }
+  if (toggle) {
+    const branch = toggle.closest('.branch'), open = !branch.classList.contains('open');
+    if (open && !filtering) for (const other of $('panel').querySelectorAll('.branch.open')) setOpen(other, false);
+    setOpen(branch, open); updateExpandAll(); save(); saveView(); return;
+  }
   const dot = event.target.closest('[data-diff]');
   if (dot) { openDiff(dot.dataset.diff, dot); return; }
   const mark = event.target.closest('button[data-bookmark]');
@@ -316,59 +305,49 @@ $('panel').addEventListener('click', event => {
     else mark.setAttribute('aria-pressed', String(on));
     return;
   }
-  const move = event.target.closest('button[data-move]');
-  if (move) {
-    // Moves are relative to the visible neighbour, written into the branch's full order so cards hidden by a filter keep their place. Any move switches Sort to My order.
-    const list = move.closest('.leaves'), key = move.closest('.branch').dataset.key, up = move.dataset.direction === 'up';
-    const visible = new Set(branchItems.get(key)), whole = lib.items.filter(item => branchKey(ui.tab, item.kind, item.category) === key && (ui.tab === 'overall' || item.tool === ui.tab)).sort(leafOrder());
-    const seen = whole.filter(item => visible.has(item)), item = byId.get(move.dataset.move), neighbour = seen[seen.indexOf(item) + (up ? -1 : 1)];
-    if (!neighbour) return;
-    const ids = whole.filter(other => other !== item).map(other => other.id);
-    ids.splice(ids.indexOf(neighbour.id) + (up ? 0 : 1), 0, item.id);
-    preferences.order = [...ids, ...preferences.order.filter(id => !ids.includes(id))];
-    const wasManual = preferences.sort === 'manual';
-    preferences.sort = $('sort').value = 'manual';
-    save();
-    if (wasManual && !query) {
-      const cards = new Map([...list.children].map(li => [li.dataset.id, li]));
-      reflow(list, ids.filter(id => cards.has(id)).map(id => cards.get(id)));
-    } else render();
-    $('announce').textContent = `${item.name} moved ${up ? 'up' : 'down'} in My order`;
-    $('panel').querySelector(`[data-move="${CSS.escape(item.id)}"][data-direction="${move.dataset.direction}"]`)?.focus();
-    return;
-  }
-  const shift = event.target.closest('button[data-branch-move]');
-  if (shift) {
-    const branch = shift.closest('.branch'), tree = branch.parentElement, up = shift.dataset.branchMove === 'up';
-    const nodes = [...tree.children], from = nodes.indexOf(branch), to = from + (up ? -1 : 1);
-    if (to < 0 || to >= nodes.length) return;
-    const order = branchOrder();
-    for (const node of nodes) if (!order.includes(node.dataset.cat)) order.push(node.dataset.cat);
-    const a = order.indexOf(nodes[from].dataset.cat), b = order.indexOf(nodes[to].dataset.cat);
-    [order[a], order[b]] = [order[b], order[a]];
-    preferences.branches = order;
-    save();
-    [nodes[from], nodes[to]] = [nodes[to], nodes[from]];
-    reflow(tree, nodes);
-    const at = branchRank();
-    for (const other of $('panel').querySelectorAll('.tree')) if (other !== tree) other.append(...[...other.children].sort((x, y) => at(x.dataset.cat) - at(y.dataset.cat)));
-    markEnds();
-    shift.focus();
-    $('announce').textContent = `${branch.querySelector('.b-name').textContent} moved ${up ? 'up' : 'down'}, position ${to + 1} of ${nodes.length}`;
-  }
-});
-$('reset-branches').addEventListener('click', () => {
-  preferences.branches = []; save(); render();
-  $('panel').focus();
-  $('announce').textContent = 'Category order reset';
 });
 $('bookmarks-view').addEventListener('click', () => { bookmarkView = !bookmarkView; ui.sclosed.clear(); $('bookmarks-view').setAttribute('aria-pressed', String(bookmarkView)); render(); });
 $('search').addEventListener('input', () => { ui.sclosed.clear(); render(); saveView(); });
 $('search').addEventListener('keydown', event => { if (event.key !== 'Enter') return; const command = $('search').value.trim().toLowerCase(); if (command === '/github') { event.preventDefault(); location.href = '/?from=skills'; } else if (command === '/private') { event.preventDefault(); location.href = '/private'; } });
+let flips = [];
 $('sort').value = preferences.sort;
-$('sort').addEventListener('change', event => {
-  preferences.sort = event.target.value; save();
+const syncView = () => { for (const button of $('view').querySelectorAll('[data-view]')) button.setAttribute('aria-pressed', String(button.dataset.view === preferences.view)); };
+syncView();
+function shuffle(apply) {
+  const wasFlat = isFlat(), key = el => el.matches('.branch') ? `b:${el.dataset.cat}` : `c:${el.dataset.id}`;
+  const old = [...$('panel').querySelectorAll('.branch, .card')].map(el => [key(el), el, el.getBoundingClientRect()]);
+  for (const anim of flips) anim.cancel();
+  flips = [];
+  apply(); save();
   render();
+  if (reducedMotion()) return;
+  const rects = new Map(old.map(([k, , rect]) => [k, rect])), tile = id => $('panel').querySelector(`.branch[data-cat="${CSS.escape(byId.get(id)?.category || '')}"]`);
+  const centre = rect => [rect.left + rect.width / 2, rect.top + rect.height / 2];
+  const fly = (el, a, b, i, frames) => {
+    const [ax, ay] = centre(a), [bx, by] = centre(b), at = `translate(${ax - bx}px, ${ay - by}px)`;
+    const anim = el.animate(frames(at), { duration: 300, delay: Math.min(i * 10, 180), easing: 'cubic-bezier(.23,1,.32,1)', fill: 'backwards' });
+    flips.push(anim);
+    return anim;
+  };
+  [...$('panel').querySelectorAll('.branch, .card')].forEach((el, i) => {
+    const to = el.getBoundingClientRect(), from = rects.get(key(el)) || (el.matches('.card') ? rects.get(`b:${byId.get(el.dataset.id)?.category}`) : old.find(([k]) => k[0] === 'c' && byId.get(k.slice(2))?.category === el.dataset.cat)?.[2]);
+    if (from) fly(el, from, to, i, at => rects.has(key(el)) ? [{ transform: at }, { transform: 'none' }] : [{ transform: `${at} scale(.6)`, opacity: 0 }, { transform: 'none', opacity: 1 }]);
+    else el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, fill: 'backwards' });
+  });
+  if (wasFlat && !isFlat()) old.forEach(([k, el, rect], i) => {
+    const target = tile(k.slice(2))?.getBoundingClientRect(), ghost = el.cloneNode(true);
+    if (!target) return;
+    ghost.inert = true;
+    ghost.style.cssText = `position:fixed;left:${rect.left}px;top:${rect.top}px;width:${rect.width}px;height:${rect.height}px;margin:0;z-index:50;pointer-events:none`;
+    document.body.append(ghost);
+    const anim = fly(ghost, target, rect, i, at => [{ transform: 'none', opacity: 1 }, { transform: `${at} scale(.6)`, opacity: 0 }]);
+    anim.onfinish = anim.oncancel = () => ghost.remove();
+  });
+}
+$('sort').addEventListener('change', event => shuffle(() => { preferences.sort = event.target.value; }));
+$('view').addEventListener('click', event => {
+  const button = event.target.closest('[data-view]');
+  if (button && button.dataset.view !== preferences.view) shuffle(() => { preferences.view = button.dataset.view; syncView(); });
 });
 document.addEventListener('keydown', event => {
   if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'f') { event.preventDefault(); if (!diffOpen) $('search').focus(); }
