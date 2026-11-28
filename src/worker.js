@@ -129,7 +129,7 @@ export default {
     if (path === '/api/config') {
       if (request.method !== 'GET') return reply('Method not allowed.', 405);
       if (!/^[A-Za-z0-9-]{1,39}$/.test(env.GITHUB_USER || '')) return reply('GITHUB_USER is missing or invalid.', 500);
-      return Response.json({ user: env.GITHUB_USER, skillsUrl: skillsOn(env) ? '/skills' : '', privateUrl: env.PRIVATE_PIN ? '/private' : '' }, { headers: privateHeaders });
+      return Response.json({ user: env.GITHUB_USER, skillsUrl: skillsOn(env) ? '/skills' : '', privateUrl: env.PRIVATE_PIN ? '/private' : '', navLinks: env.HIDE_NAV_LINKS !== 'true' }, { headers: privateHeaders });
     }
     if (path === '/api/private/repositories') {
       if (request.method !== 'GET') return reply('Method not allowed.', 405);

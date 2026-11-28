@@ -67,6 +67,7 @@ Browser  -->  Worker  -->  GitHub REST API (public data only)
 |---|---|---|---|
 | `GITHUB_USER` | variable in `wrangler.jsonc` | yes | Whose public repositories to show |
 | `SKILLS_ENABLED` | variable in `wrangler.jsonc` | no | `"true"` serves the skills library at `/skills`. Empty means no skills extension |
+| `HIDE_NAV_LINKS` | variable in `wrangler.jsonc` | no | `"true"` hides the Skills / MCPs and Private buttons in the header (the `/skills` and `/private` search shortcuts still work). Empty (the default) shows them |
 | `PIN_HINT` | variable in `wrangler.jsonc` | no | Text shown after "Incorrect PIN." on a wrong PIN. Empty (the default) shows no hint |
 | `GITHUB_PUBLIC_TOKEN` | Worker secret | no | No-permission token for a higher rate limit |
 | `GH_REPOS_TOKEN` | Worker secret | private tab only | Token that can read your private repositories |

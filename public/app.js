@@ -166,9 +166,9 @@ async function start() {
   }
   user = config.user;
   skillsUrl = config.skillsUrl;
-  // /private hides Skills / MCPs (they sit behind the PIN too); the public board offers a Private button when a PIN is configured.
-  if (skillsUrl && !isPrivate) { $('skills-link').href = skillsUrl; $('skills-link').hidden = false; }
-  if (config.privateUrl && !isPrivate) { $('private-link').href = config.privateUrl; $('private-link').hidden = false; }
+  // /private hides Skills / MCPs (they sit behind the PIN too). The header buttons show only where HIDE_NAV_LINKS is off (the open-source copy); a PIN must be configured for Private.
+  if (skillsUrl && !isPrivate && config.navLinks) { $('skills-link').href = skillsUrl; $('skills-link').hidden = false; }
+  if (config.privateUrl && !isPrivate && config.navLinks) { $('private-link').href = config.privateUrl; $('private-link').hidden = false; }
   pendingScroll = restoreView(takeViewState(VIEW_KEY));
   if (user) applyIdentity(user, `${user}’s ${isPrivate ? 'private ' : ''}GitHub board`);
   initSkillsCommand($('search'), $('snapshot'), isPrivate ? '' : config.skillsUrl);

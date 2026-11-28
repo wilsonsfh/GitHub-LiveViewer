@@ -354,7 +354,7 @@ export function initBackControl(isPrivate, skillsUrl) {
 export async function loadConfig() {
   const config = await (await fetch('/api/config')).json();
   if (typeof config.user !== 'string' || !config.user) throw new Error('No user');
-  return { user: config.user, skillsUrl: typeof config.skillsUrl === 'string' ? config.skillsUrl : '', privateUrl: typeof config.privateUrl === 'string' ? config.privateUrl : '' };
+  return { user: config.user, skillsUrl: typeof config.skillsUrl === 'string' ? config.skillsUrl : '', privateUrl: typeof config.privateUrl === 'string' ? config.privateUrl : '', navLinks: config.navLinks !== false };
 }
 export function applyIdentity(user, title) {
   document.title = title;
