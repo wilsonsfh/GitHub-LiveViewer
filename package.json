@@ -1,0 +1,23 @@
+{
+  "name": "github-liveviewer",
+  "version": "1.0.0",
+  "description": "A hand-drawn board of your public GitHub repositories, on your own Cloudflare Worker.",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "setup": "node scripts/setup.mjs",
+    "setup:private": "node scripts/setup-private.mjs",
+    "setup:ai": "node scripts/setup-ai.mjs",
+    "setup:skills": "node scripts/setup-skills.mjs",
+    "library:build": "node scripts/build-library.mjs",
+    "library:usage": "node scripts/scan-usage.mjs",
+    "add:skill": "node scripts/add-skill.mjs",
+    "add:mcp": "node scripts/add-mcp.mjs",
+    "dev": "npm run library:build && wrangler dev",
+    "deploy": "npm run library:build && wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4"
+  }
+}

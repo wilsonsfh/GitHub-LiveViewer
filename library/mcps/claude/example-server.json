@@ -1,0 +1,9 @@
+{
+  "name": "example-server",
+  "category": "research",
+  "scope": "global",
+  "transport": "stdio",
+  "state": "enabled",
+  "description": "An example MCP server entry (metadata only).",
+  "origin": "unknown"
+}

@@ -1,0 +1,60 @@
+# Hourly check is cheap: it lists public repos and calls the model only if one is new and has no art.
+# Opens a PR with artwork for new public repos. Never merges and never deploys.
+# Needs: secrets CLOUDFLARE_API_TOKEN (Workers AI permission) and CLOUDFLARE_ACCOUNT_ID,
+# and Settings > Actions > General > "Allow GitHub Actions to create and approve pull requests".
+name: Sync repo artwork
+
+on:
+  schedule:
+    - cron: '23 * * * *'
+  workflow_dispatch:
+    inputs:
+      max_new:
+        description: Maximum repositories to draw in this run
+        default: '5'
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: sync-art
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Default pull request body
+        run: echo 'Automated sync. Review before merging; nothing deploys automatically.' > "$RUNNER_TEMP/pr-body.md"
+      - name: Draw artwork for new public repositories
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          GITHUB_TOKEN: ${{ github.token }}
+          GH_OWNER: ${{ github.repository_owner }}
+          MAX_NEW: ${{ inputs.max_new || '5' }}
+          PR_BODY_FILE: ${{ runner.temp }}/pr-body.md
+        run: node scripts/sync-art.mjs
+      - name: Validate generated files
+        run: |
+          node --check scripts/sync-art.mjs
+          node --check public/generated-art.js
+          node scripts/sync-art.mjs --verify
+      - name: Open or update the pull request
+        uses: peter-evans/create-pull-request@22a9089034f40e5a961c8808d113e2c98fb63676 # v7
+        with:
+          branch: art/auto-sync
+          title: 'Add artwork for new public repositories'
+          body-path: ${{ runner.temp }}/pr-body.md
+          commit-message: 'Add generated repository artwork'
+          add-paths: |
+            scripts/known-repos.json
+            scripts/generated-art.json
+            public/generated-art.js
+          delete-branch: true

@@ -1,0 +1,8 @@
+{
+  "category": "coding",
+  "origin": "own",
+  "state": "enabled",
+  "source": null,
+  "description": "An example skill. Replace it with your own using npm run add:skill.",
+  "legacyPaths": []
+}
