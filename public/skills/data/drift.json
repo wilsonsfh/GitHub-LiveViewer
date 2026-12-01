@@ -1,4 +1,1 @@
-{
-  "checked": null,
-  "items": {}
-}
+{"checked":"2026-12-01T20:22:16.539Z","items":{"claude/skills/example-skill":{"status":"nosource","upstream":null,"localSha":"cde19b9b2a93c9c9a31cf34779a34d34f93847ba0deff9371884a57e8c5d44dd","upstreamSha":null,"checkedAt":"2026-12-01T20:22:16.539Z"}}}
